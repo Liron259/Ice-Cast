@@ -1,0 +1,47 @@
+<!doctype html>
+<!--
+  The Ice Cast receiver: the page a Chromecast / Google TV opens when a sender starts your receiver application (see README.md in this folder).
+  It is the Cast Web Receiver (CAF) as usual for playing, plus the Ice Cast engine, which draws subtitles from what the sender sends on its own channel.
+  Nothing here needs a build: host this folder as it is (every file is plain JavaScript modules).
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ice Cast receiver</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+    cast-media-player { --splash-image: none; --progress-color: #4c8dff; --playback-logo-image: none; }
+    /* The subtitle layer: over the picture, below nothing. The engine puts its text in here. */
+    #icecast { position: absolute; inset: 0; pointer-events: none; z-index: 10; }
+  </style>
+  <script src="https://www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js"></script>
+</head>
+<body>
+  <cast-media-player></cast-media-player>
+  <div id="icecast"></div>
+
+  <script type="module">
+    import { IceCastReceiver, NAMESPACE, createDomRenderer } from '../src/index.js';
+    import { cafClock, cafTransport } from '../adapters/caf-receiver.js';
+
+    const context = cast.framework.CastReceiverContext.getInstance();
+    const player = context.getPlayerManager();
+
+    const engine = new IceCastReceiver({
+      transport: cafTransport(context),
+      clock: cafClock(player),
+      renderer: createDomRenderer(document.getElementById('ice-cast')),
+      info: { name: 'ice-cast-web-receiver', version: '0.1.0' },
+    });
+    engine.start();
+
+    // The tracks stay until the sender replaces, removes or resets them (a sender that loads another title sends `reset` first): the receiver does not guess when a title is "another".
+
+    context.start({
+      // The channel is JSON: messages arrive as objects and are answered as objects.
+      customNamespaces: { [NAMESPACE]: cast.framework.system.MessageType.JSON },
+    });
+  </script>
+</body>
+</html>
