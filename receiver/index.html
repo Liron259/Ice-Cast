@@ -17,8 +17,9 @@
     /* The logo, in the middle, over everything until the video has loaded (and while nothing is playing). */
     #splash { position: absolute; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; background: #0b0c10; transition: opacity .4s; }
     #splash.gone { opacity: 0; pointer-events: none; }
-    #splash img, #melt { height: 34vh; width: 34vh; object-fit: contain; }
-    #melt { display: none; }
+    /* The animation's own square (the logo is about half of it): the still first frame fills the same square, so the animation starts exactly where the picture was. */
+    #melt { position: relative; width: 56vh; height: 56vh; }
+    #melt img, #melt canvas, #melt svg { position: absolute; inset: 0; width: 100%; height: 100%; }
     #hud { position: absolute; left: 0; right: 0; bottom: 0; z-index: 15; padding: 90px 5% 4%; color: #fff; font-family: 'Open Sans', sans-serif;
       background: linear-gradient(transparent, rgba(11,12,16,.92)); opacity: 0; transition: opacity .25s; pointer-events: none; }
     #hud.on { opacity: 1; }
@@ -36,7 +37,6 @@
     /* The poster (or the channel's logo) behind the logo while loading, blurred and dark; the small Ice Cast mark at the top right with the bar. */
     #splashbg { position: absolute; inset: -4%; background: center / cover no-repeat; filter: blur(18px) brightness(.45); opacity: 0; transition: opacity .5s; }
     #splashbg.on { opacity: 1; }
-    #splash img, #melt { position: relative; }
     #mark { position: absolute; top: 4%; right: 5%; font-size: 2.2vh; letter-spacing: .2em; opacity: .75; }
     #icecast { position: absolute; inset: 0; pointer-events: none; z-index: 10; }
   </style>
@@ -47,7 +47,7 @@
   <div id="icecast"></div>
   <div id="top"><div id="mark">ICE CAST</div><div id="title"></div></div>
   <div id="hud"><div id="sub"></div><div id="row"><span id="state"></span><span id="now"></span><div id="track"><div id="fill"></div></div><span id="total"></span></div></div>
-  <div id="splash"><div id="splashbg"></div><img id="logoimg" src="logo.png" alt="Ice Screen"><div id="melt"></div></div>
+  <div id="splash"><div id="splashbg"></div><div id="melt"><img id="logoimg" src="first.png" alt="Ice Screen"></div></div>
   <!-- (The Cast framework is loaded after the logo is in the page: in the head it held the page back, and the TV showed a blank screen until the framework had come.) -->
   <!-- The melt animation of the app's launch screen, played in the splash (lottie-web; without it the still logo stays). -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/lottie-web/5.12.2/lottie.min.js"></script>
@@ -77,8 +77,9 @@
       try {
         if (!window.lottie) return;
         if (melt) { melt.goToAndPlay(0, true); return; }
-        melt = window.lottie.loadAnimation({ container: meltEl, renderer: 'svg', loop: false, autoplay: true, path: 'melt.json' });
-        melt.addEventListener('DOMLoaded', () => { meltEl.style.display = 'block'; document.getElementById('logoimg').style.display = 'none'; });
+        melt = window.lottie.loadAnimation({ container: meltEl, renderer: 'canvas', loop: false, autoplay: true, path: 'melt.json', rendererSettings: { clearCanvas: true } });
+        // (the still goes when the animation's first frame has been drawn)
+        melt.addEventListener('DOMLoaded', () => setTimeout(() => { document.getElementById('logoimg').style.display = 'none'; }, 60));
       } catch (e) {
         console.warn('[ice-cast] no melt animation', e);
       }
@@ -88,6 +89,25 @@
     player.addEventListener(events.PLAYER_LOAD_COMPLETE, () => splash.classList.add('gone'));
     player.addEventListener(events.MEDIA_FINISHED, () => { splash.classList.remove('gone'); playMelt(); });
     player.addEventListener(events.ERROR, () => { splash.classList.remove('gone'); playMelt(); });
+
+    // The framework's own controls (the panel that comes up on pause) are made of its own custom elements (cast-...) put into the page. Ours are plain elements, so every element with a name
+    // that starts with "cast-" is hidden as soon as it appears, and its name is logged (so it can be seen which one it was).
+    const hideFramework = (node) => {
+      if (!node || node.nodeType !== 1) return;
+      const name = node.localName || '';
+      if (name.startsWith('cast-') && !node.dataset.iceHidden) {
+        node.dataset.iceHidden = '1';
+        node.style.setProperty('display', 'none', 'important');
+        console.log('[ice-cast] hid the framework element', name);
+      }
+      for (const child of node.children || []) hideFramework(child);
+    };
+    try {
+      hideFramework(document.body);
+      new MutationObserver((records) => records.forEach((rec) => rec.addedNodes.forEach(hideFramework))).observe(document.body, { childList: true, subtree: true });
+    } catch (e) {
+      console.warn('[ice-cast] could not watch the page', e);
+    }
 
     // Back on the remote stops the cast (the receiver closes and the TV returns to its home screen). The remotes send different keys for it.
     const BACK = new Set(['GoBack', 'BrowserBack', 'Escape', 'Backspace']);
