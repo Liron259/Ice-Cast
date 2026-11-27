@@ -31,7 +31,7 @@
     const engine = new IceCastReceiver({
       transport: cafTransport(context),
       clock: cafClock(player),
-      renderer: createDomRenderer(document.getElementById('ice-cast')),
+      renderer: createDomRenderer(document.getElementById('icecast')),
       info: { name: 'ice-cast-web-receiver', version: '0.1.0' },
     });
     engine.start();
