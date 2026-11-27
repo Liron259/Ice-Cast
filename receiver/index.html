@@ -21,6 +21,7 @@
     #hud { position: absolute; left: 0; right: 0; bottom: 0; z-index: 15; padding: 90px 5% 4%; color: #fff; font-family: 'Open Sans', sans-serif;
       background: linear-gradient(transparent, rgba(11,12,16,.92)); opacity: 0; transition: opacity .25s; pointer-events: none; }
     #hud.on { opacity: 1; }
+    #badge { position: fixed; top: 4vh; right: 4vw; font-size: 2.2vh; letter-spacing: .15em; padding: .6vh 1.4vh; border-radius: 3vh; background: rgba(76,141,255,.9); }
     #title { font-size: 3.4vh; font-weight: 600; margin-bottom: 2vh; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     #row { display: flex; align-items: center; gap: 2vw; font-size: 2.6vh; }
     #state { width: 3vh; text-align: center; }
@@ -32,7 +33,7 @@
 <body>
   <cast-media-player></cast-media-player>
   <div id="icecast"></div>
-  <div id="hud"><div id="title"></div><div id="row"><span id="state">▶</span><span id="now"></span><div id="track"><div id="fill"></div></div><span id="total"></span></div></div>
+  <div id="hud"><div id="badge">ICE CAST</div><div id="title"></div><div id="row"><span id="state">▶</span><span id="now"></span><div id="track"><div id="fill"></div></div><span id="total"></span></div></div>
   <div id="splash"><img src="logo.png" alt="Ice Screen"></div>
   <!-- (The Cast framework is loaded after the logo is in the page: in the head it held the page back, and the TV showed a blank screen until the framework had come.) -->
   <script src="https://www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js"></script>
@@ -68,9 +69,13 @@
       }
     });
     // When the last phone leaves (the viewer pressed Stop on the remote, or the phone is gone), the receiver closes too.
-    context.addEventListener(cast.framework.system.EventType.SENDER_DISCONNECTED, () => {
-      if (context.getSenders().length === 0) context.stop();
-    });
+    try {
+      context.addEventListener(cast.framework.system.EventType.SENDER_DISCONNECTED, () => {
+        if (context.getSenders().length === 0) context.stop();
+      });
+    } catch (e) {
+      console.warn('[ice-cast] could not watch the senders', e);
+    }
 
     // The look of the TV player: the title and a thin progress bar with the times at the bottom, over a dark fade, for a few seconds when something changes.
     const bar = document.getElementById('bar');
@@ -98,9 +103,12 @@
       if (!stay) hideTimer = setTimeout(() => hud.classList.remove('on'), 4000);
     };
     setInterval(() => { if (hud.classList.contains('on')) paint(); }, 500);
-    player.addEventListener(events.PLAYER_STATE_CHANGED, () => showHud(player.getPlayerState() === cast.framework.messages.PlayerState.PAUSED));
-    player.addEventListener(events.SEEKED, () => showHud(false));
-    player.addEventListener(events.PLAYER_LOAD_COMPLETE, () => showHud(false));
+    // (each one is added on its own, and only when this Cast version has the event: one missing name must never stop the receiver from starting)
+    const on = (name, fn) => { try { if (name) player.addEventListener(name, fn); } catch (e) { console.warn('[ice-cast] no event', e); } };
+    on(events.PAUSE, () => showHud(true));
+    on(events.PLAYING, () => showHud(false));
+    on(events.SEEKED, () => showHud(false));
+    on(events.PLAYER_LOAD_COMPLETE, () => showHud(false));
     window.addEventListener('keydown', () => showHud(false));
 
     // The tracks stay until the sender replaces, removes or resets them (a sender that loads another title sends `reset` first): the receiver does not guess when a title is "another".
