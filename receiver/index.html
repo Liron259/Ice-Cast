@@ -37,6 +37,7 @@
     /* The poster (or the channel's logo) behind the logo while loading, blurred and dark; the small Ice Cast mark at the top right with the bar. */
     #splashbg { position: absolute; inset: -4%; background: center / cover no-repeat; filter: blur(18px) brightness(.45); opacity: 0; transition: opacity .5s; }
     #splashbg.on { opacity: 1; }
+    #dbg { position: fixed; left: 1vw; top: 1vh; z-index: 50; max-width: 60vw; font: 1.8vh monospace; color: #9f9; background: rgba(0,0,0,.6); padding: .4vh .8vh; display: none; white-space: pre-wrap; }
     #mark { position: absolute; top: 4%; right: 5%; font-size: 2.2vh; letter-spacing: .2em; opacity: .75; }
     #icecast { position: absolute; inset: 0; pointer-events: none; z-index: 10; }
   </style>
@@ -47,6 +48,7 @@
   <div id="icecast"></div>
   <div id="top"><div id="mark">ICE CAST</div><div id="title"></div></div>
   <div id="hud"><div id="sub"></div><div id="row"><span id="state"></span><span id="now"></span><div id="track"><div id="fill"></div></div><span id="total"></span></div></div>
+  <div id="dbg"></div>
   <div id="splash"><div id="splashbg"></div><div id="melt"><img id="logoimg" src="first.png" alt="Ice Screen"></div></div>
   <!-- (The Cast framework is loaded after the logo is in the page: in the head it held the page back, and the TV showed a blank screen until the framework had come.) -->
   <!-- The melt animation of the app's launch screen, played in the splash (lottie-web; without it the still logo stays). -->
@@ -92,9 +94,19 @@
 
     // The framework's own controls (the panel that comes up on pause) are made of its own custom elements (cast-...) put into the page. Ours are plain elements, so every element with a name
     // that starts with "cast-" is hidden as soon as it appears, and its name is logged (so it can be seen which one it was).
+    // (A short list on the screen, top left, of every element that appears in the page after it has loaded, and of the media session's state: it shows what the pause panel is made of, if it is in the page.)
+    const dbg = document.getElementById('dbg');
+    const seenNames = new Set();
+    const note = (text) => {
+      if (seenNames.has(text)) return;
+      seenNames.add(text);
+      dbg.textContent = [...seenNames].slice(-8).join(' | ');
+      dbg.style.display = 'block';
+    };
     const hideFramework = (node) => {
       if (!node || node.nodeType !== 1) return;
       const name = node.localName || '';
+      if (!['script', 'style', 'link', 'meta'].includes(name) && !node.closest('#icecast, #top, #hud, #splash, #dbg')) note('+ ' + name + (node.id ? '#' + node.id : '') + (node.className && typeof node.className === 'string' ? '.' + node.className.split(' ')[0] : ''));
       if (name.startsWith('cast-') && !node.dataset.iceHidden) {
         node.dataset.iceHidden = '1';
         node.style.setProperty('display', 'none', 'important');
@@ -179,7 +191,14 @@
     setInterval(() => { if (hud.classList.contains('on')) paint(); }, 500);
     // (each one is added on its own, and only when this Cast version has the event: one missing name must never stop the receiver from starting)
     const on = (name, fn) => { try { if (name) player.addEventListener(name, fn); } catch (e) { console.warn('[ice-cast] no event', e); } };
-    on(events.PAUSE, () => showHud(true));
+    // The system's own controls follow the media session: it is kept saying "playing" and without metadata while paused (untested: the panel may not come from it).
+    const keepSession = () => {
+      try {
+        if (!navigator.mediaSession) { note('no mediaSession'); return; }
+        navigator.mediaSession.playbackState = 'playing';
+      } catch (e) { note('mediaSession: ' + e.message); }
+    };
+    on(events.PAUSE, () => { showHud(true); keepSession(); setTimeout(keepSession, 300); });
     on(events.PLAYING, () => showHud(false));
     on(events.SEEKED, () => showHud(false));
     on(events.PLAYER_LOAD_COMPLETE, () => { updateMeta(); showHud(false); });
