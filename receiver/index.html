@@ -189,9 +189,25 @@
 
     // The tracks stay until the sender replaces, removes or resets them (a sender that loads another title sends `reset` first): the receiver does not guess when a title is "another".
 
+    // The Google TV / Chromecast puts its own media controls (with -30 and +30) over the page when the remote is pressed or a phone pauses. Google documents no switch for it, so two things are tried, each on its own
+    // (one that does not exist on this Cast version must not stop the receiver): the page says it is an interactive app with its own UI, and the default buttons are taken out of the framework's slots.
+    let uiConfig;
+    try {
+      uiConfig = new cast.framework.ui.UiConfig();
+      uiConfig.touchScreenOptimizedApp = true;
+    } catch (e) {
+      console.warn('[ice-cast] no UiConfig', e);
+    }
+    try {
+      cast.framework.ui.Controls.getInstance().clearDefaultSlotAssignments();
+      cast.framework.ui.Controls.getInstance().hasMediaControlsOverlay().then((has) => console.log('[ice-cast] the framework draws its controls overlay:', has)).catch(() => {});
+    } catch (e) {
+      console.warn('[ice-cast] no Controls', e);
+    }
     context.start({
       // The channel is JSON: messages arrive as objects and are answered as objects.
       customNamespaces: { [NAMESPACE]: cast.framework.system.MessageType.JSON },
+      ...(uiConfig ? { uiConfig } : null),
     });
   </script>
 </body>
