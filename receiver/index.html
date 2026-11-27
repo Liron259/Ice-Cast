@@ -17,7 +17,8 @@
     /* The logo, in the middle, over everything until the video has loaded (and while nothing is playing). */
     #splash { position: absolute; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; background: #0b0c10; transition: opacity .4s; }
     #splash.gone { opacity: 0; pointer-events: none; }
-    #splash img { height: 34vh; }
+    #splash img, #melt { height: 34vh; width: 34vh; object-fit: contain; }
+    #melt { display: none; }
     #hud { position: absolute; left: 0; right: 0; bottom: 0; z-index: 15; padding: 90px 5% 4%; color: #fff; font-family: 'Open Sans', sans-serif;
       background: linear-gradient(transparent, rgba(11,12,16,.92)); opacity: 0; transition: opacity .25s; pointer-events: none; }
     #hud.on { opacity: 1; }
@@ -41,8 +42,10 @@
   <div id="icecast"></div>
   <div id="top"><div id="title"></div></div>
   <div id="hud"><div id="sub"></div><div id="row"><span id="state"></span><span id="now"></span><div id="track"><div id="fill"></div></div><span id="total"></span></div></div>
-  <div id="splash"><img src="logo.png" alt="Ice Screen"></div>
+  <div id="splash"><img id="logoimg" src="logo.png" alt="Ice Screen"><div id="melt"></div></div>
   <!-- (The Cast framework is loaded after the logo is in the page: in the head it held the page back, and the TV showed a blank screen until the framework had come.) -->
+  <!-- The melt animation of the app's launch screen, played in the splash (lottie-web; without it the still logo stays). -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/lottie-web/5.12.2/lottie.min.js"></script>
   <script src="https://www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js"></script>
 
   <script type="module">
@@ -62,10 +65,24 @@
 
     // The logo goes when the video has loaded, and comes back when nothing is loaded any more.
     const splash = document.getElementById('splash');
+    // The logo melts (the same animation as the app's launch screen) while the receiver loads, and again whenever the splash comes back. Without the animation library the still logo stays.
+    const meltEl = document.getElementById('melt');
+    let melt = null;
+    const playMelt = () => {
+      try {
+        if (!window.lottie) return;
+        if (melt) { melt.goToAndPlay(0, true); return; }
+        melt = window.lottie.loadAnimation({ container: meltEl, renderer: 'svg', loop: false, autoplay: true, path: 'melt.json' });
+        melt.addEventListener('DOMLoaded', () => { meltEl.style.display = 'block'; document.getElementById('logoimg').style.display = 'none'; });
+      } catch (e) {
+        console.warn('[ice-cast] no melt animation', e);
+      }
+    };
+    playMelt();
     const events = cast.framework.events.EventType;
     player.addEventListener(events.PLAYER_LOAD_COMPLETE, () => splash.classList.add('gone'));
-    player.addEventListener(events.MEDIA_FINISHED, () => splash.classList.remove('gone'));
-    player.addEventListener(events.ERROR, () => splash.classList.remove('gone'));
+    player.addEventListener(events.MEDIA_FINISHED, () => { splash.classList.remove('gone'); playMelt(); });
+    player.addEventListener(events.ERROR, () => { splash.classList.remove('gone'); playMelt(); });
 
     // Back on the remote stops the cast (the receiver closes and the TV returns to its home screen). The remotes send different keys for it.
     const BACK = new Set(['GoBack', 'BrowserBack', 'Escape', 'Backspace']);
