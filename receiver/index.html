@@ -38,6 +38,8 @@
     #splashbg { position: absolute; inset: -4%; background: center / cover no-repeat; filter: blur(18px) brightness(.45); opacity: 0; transition: opacity .5s; }
     #splashbg.on { opacity: 1; }
     #dbg { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); text-align: center; z-index: 50; max-width: 80vw; font: 2.6vh monospace; color: #9f9; background: rgba(0,0,0,.6); padding: .4vh .8vh; display: none; white-space: pre-wrap; }
+    /* The framework's own controls panel (found with the diagnostic line: it is the element <touch-controls>). */
+    touch-controls { display: none !important; }
     #mark { position: absolute; top: 4%; right: 5%; font-size: 2.2vh; letter-spacing: .2em; opacity: .75; }
     #icecast { position: absolute; inset: 0; pointer-events: none; z-index: 10; }
   </style>
@@ -107,7 +109,7 @@
       if (!node || node.nodeType !== 1) return;
       const name = node.localName || '';
       if (!['script', 'style', 'link', 'meta'].includes(name) && !node.closest('#icecast, #top, #hud, #splash, #dbg')) note('+ ' + name + (node.id ? '#' + node.id : '') + (node.className && typeof node.className === 'string' ? '.' + node.className.split(' ')[0] : ''));
-      if (name.startsWith('cast-') && !node.dataset.iceHidden) {
+      if ((name.startsWith('cast-') || name === 'touch-controls' || name.endsWith('-controls')) && !node.dataset.iceHidden) {
         node.dataset.iceHidden = '1';
         node.style.setProperty('display', 'none', 'important');
         console.log('[ice-cast] hid the framework element', name);
@@ -241,7 +243,14 @@
       MediaPlayPause: 'toggle', MediaPlay: 'play', MediaPause: 'pause', MediaFastForward: 'right', MediaRewind: 'left', MediaTrackNext: 'right', MediaTrackPrevious: 'left' };
     const CODES = { 179: 'toggle', 85: 'toggle', 126: 'play', 127: 'pause', 228: 'right', 90: 'right', 227: 'left', 89: 'left' }; // (the remotes' key codes for the same keys)
     let lastToggle = 0;
+    const isBack = (e) => e.key === 'GoBack' || e.key === 'BrowserBack' || e.key === 'XF86Back' || e.key === 'Escape' || e.key === 'Backspace' || e.keyCode === 4 || e.keyCode === 27 || e.keyCode === 10009;
     window.addEventListener('keydown', (e) => {
+      if (isBack(e)) { // (Back stops the cast: taken first, so nothing of the framework's can answer it before)
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        context.stop();
+        return;
+      }
       const action = KEYS[e.key] || CODES[e.keyCode];
       if (!action) return showHud(false);
       e.preventDefault();
@@ -259,25 +268,9 @@
 
     // The tracks stay until the sender replaces, removes or resets them (a sender that loads another title sends `reset` first): the receiver does not guess when a title is "another".
 
-    // The Google TV / Chromecast puts its own media controls (with -30 and +30) over the page when the remote is pressed or a phone pauses. Google documents no switch for it, so two things are tried, each on its own
-    // (one that does not exist on this Cast version must not stop the receiver): the page says it is an interactive app with its own UI, and the default buttons are taken out of the framework's slots.
-    let uiConfig;
-    try {
-      uiConfig = new cast.framework.ui.UiConfig();
-      uiConfig.touchScreenOptimizedApp = true;
-    } catch (e) {
-      console.warn('[ice-cast] no UiConfig', e);
-    }
-    try {
-      cast.framework.ui.Controls.getInstance().clearDefaultSlotAssignments();
-      cast.framework.ui.Controls.getInstance().hasMediaControlsOverlay().then((has) => console.log('[ice-cast] the framework draws its controls overlay:', has)).catch(() => {});
-    } catch (e) {
-      console.warn('[ice-cast] no Controls', e);
-    }
     context.start({
       // The channel is JSON: messages arrive as objects and are answered as objects.
       customNamespaces: { [NAMESPACE]: cast.framework.system.MessageType.JSON },
-      ...(uiConfig ? { uiConfig } : null),
     });
   </script>
 </body>
