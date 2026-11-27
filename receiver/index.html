@@ -171,6 +171,8 @@
         if (text && text !== lastTitle) {
           lastTitle = text;
           context.setApplicationState(text);
+          // (other phones on the network get what is playing from the status the receiver broadcasts: it is sent again, with the media information in it, now that the title is known)
+          try { player.broadcastStatus(true); } catch (e) { console.warn('[ice-cast] could not broadcast the status', e); }
         }
         const img = meta.images && meta.images[0] && meta.images[0].url;
         if (img) {
