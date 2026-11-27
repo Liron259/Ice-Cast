@@ -34,13 +34,12 @@
     #state svg { width: 100%; height: 100%; fill: #fff; display: block; }
     #track { flex: 1; height: .7vh; border-radius: 1vh; background: rgba(255,255,255,.25); overflow: hidden; }
     #fill { height: 100%; width: 0; background: #4c8dff; }
-    /* The poster (or the channel's logo) behind the logo while loading, blurred and dark; the small Ice Cast mark at the top right with the bar. */
+    /* The poster (or the channel's logo) behind the logo while loading, blurred and dark; */
     #splashbg { position: absolute; inset: -4%; background: center / cover no-repeat; filter: blur(18px) brightness(.45); opacity: 0; transition: opacity .5s; }
     #splashbg.on { opacity: 1; }
     #dbg { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); text-align: center; z-index: 50; max-width: 80vw; font: 2.6vh monospace; color: #9f9; background: rgba(0,0,0,.6); padding: .4vh .8vh; display: none; white-space: pre-wrap; }
     /* The framework's own controls panel (found with the diagnostic line: it is the element <touch-controls>). */
     touch-controls { display: none !important; }
-    #mark { position: absolute; top: 4%; right: 5%; font-size: 2.2vh; letter-spacing: .2em; opacity: .75; }
     #icecast { position: absolute; inset: 0; pointer-events: none; z-index: 10; }
   </style>
 </head>
@@ -48,7 +47,7 @@
   <!-- Our own video element and our own small controls (below): the Cast framework plays into this element and has no screen of its own over it. -->
   <video class="castMediaElement" id="video"></video>
   <div id="icecast"></div>
-  <div id="top"><div id="mark">ICE CAST</div><div id="title"></div></div>
+  <div id="top"><div id="title"></div></div>
   <div id="hud"><div id="sub"></div><div id="row"><span id="state"></span><span id="now"></span><div id="track"><div id="fill"></div></div><span id="total"></span></div></div>
   <div id="dbg"></div>
   <div id="splash"><div id="splashbg"></div><div id="melt"><img id="logoimg" src="first.png" alt="Ice Screen"></div></div>
