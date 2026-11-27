@@ -18,12 +18,21 @@
     #splash { position: absolute; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; background: #0b0c10; transition: opacity .4s; }
     #splash.gone { opacity: 0; pointer-events: none; }
     #splash img { height: 34vh; }
+    #hud { position: absolute; left: 0; right: 0; bottom: 0; z-index: 15; padding: 90px 5% 4%; color: #fff; font-family: 'Open Sans', sans-serif;
+      background: linear-gradient(transparent, rgba(11,12,16,.92)); opacity: 0; transition: opacity .25s; pointer-events: none; }
+    #hud.on { opacity: 1; }
+    #title { font-size: 3.4vh; font-weight: 600; margin-bottom: 2vh; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #row { display: flex; align-items: center; gap: 2vw; font-size: 2.6vh; }
+    #state { width: 3vh; text-align: center; }
+    #track { flex: 1; height: .7vh; border-radius: 1vh; background: rgba(255,255,255,.25); overflow: hidden; }
+    #fill { height: 100%; width: 0; background: #4c8dff; }
     #icecast { position: absolute; inset: 0; pointer-events: none; z-index: 10; }
   </style>
 </head>
 <body>
   <cast-media-player></cast-media-player>
   <div id="icecast"></div>
+  <div id="hud"><div id="title"></div><div id="row"><span id="state">▶</span><span id="now"></span><div id="track"><div id="fill"></div></div><span id="total"></span></div></div>
   <div id="splash"><img src="logo.png" alt="Ice Screen"></div>
   <!-- (The Cast framework is loaded after the logo is in the page: in the head it held the page back, and the TV showed a blank screen until the framework had come.) -->
   <script src="https://www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js"></script>
@@ -49,6 +58,50 @@
     player.addEventListener(events.PLAYER_LOAD_COMPLETE, () => splash.classList.add('gone'));
     player.addEventListener(events.MEDIA_FINISHED, () => splash.classList.remove('gone'));
     player.addEventListener(events.ERROR, () => splash.classList.remove('gone'));
+
+    // Back on the remote stops the cast (the receiver closes and the TV returns to its home screen). The remotes send different keys for it.
+    const BACK = new Set(['GoBack', 'BrowserBack', 'Escape', 'Backspace']);
+    window.addEventListener('keydown', (e) => {
+      if (BACK.has(e.key) || e.keyCode === 4 || e.keyCode === 27 || e.keyCode === 10009) {
+        e.preventDefault();
+        context.stop();
+      }
+    });
+    // When the last phone leaves (the viewer pressed Stop on the remote, or the phone is gone), the receiver closes too.
+    context.addEventListener(cast.framework.system.EventType.SENDER_DISCONNECTED, () => {
+      if (context.getSenders().length === 0) context.stop();
+    });
+
+    // The look of the TV player: the title and a thin progress bar with the times at the bottom, over a dark fade, for a few seconds when something changes.
+    const bar = document.getElementById('bar');
+    const hud = document.getElementById('hud');
+    const fmt = (s) => {
+      if (!isFinite(s) || s < 0) return '--:--';
+      const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = Math.floor(s % 60);
+      return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0');
+    };
+    let hideTimer = 0;
+    const paint = () => {
+      const t = player.getCurrentTimeSec(), d = player.getDurationSec();
+      document.getElementById('fill').style.width = (isFinite(d) && d > 0 ? Math.min(100, (t / d) * 100) : 0) + '%';
+      document.getElementById('now').textContent = fmt(t);
+      document.getElementById('total').textContent = fmt(d);
+      const paused = player.getPlayerState() === cast.framework.messages.PlayerState.PAUSED;
+      document.getElementById('state').textContent = paused ? '❚❚' : '▶';
+      const meta = player.getMediaInformation() && player.getMediaInformation().metadata;
+      document.getElementById('title').textContent = (meta && meta.title) || '';
+    };
+    const showHud = (stay) => {
+      paint();
+      hud.classList.add('on');
+      clearTimeout(hideTimer);
+      if (!stay) hideTimer = setTimeout(() => hud.classList.remove('on'), 4000);
+    };
+    setInterval(() => { if (hud.classList.contains('on')) paint(); }, 500);
+    player.addEventListener(events.PLAYER_STATE_CHANGED, () => showHud(player.getPlayerState() === cast.framework.messages.PlayerState.PAUSED));
+    player.addEventListener(events.SEEKED, () => showHud(false));
+    player.addEventListener(events.PLAYER_LOAD_COMPLETE, () => showHud(false));
+    window.addEventListener('keydown', () => showHud(false));
 
     // The tracks stay until the sender replaces, removes or resets them (a sender that loads another title sends `reset` first): the receiver does not guess when a title is "another".
 
