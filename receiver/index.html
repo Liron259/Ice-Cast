@@ -21,7 +21,12 @@
     #hud { position: absolute; left: 0; right: 0; bottom: 0; z-index: 15; padding: 90px 5% 4%; color: #fff; font-family: 'Open Sans', sans-serif;
       background: linear-gradient(transparent, rgba(11,12,16,.92)); opacity: 0; transition: opacity .25s; pointer-events: none; }
     #hud.on { opacity: 1; }
-    #title { font-size: 3.4vh; font-weight: 600; margin-bottom: 2vh; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    /* The name (series, movie or channel) at the top left, on a fade from the top edge; the programme or the episode above the progress bar. */
+    #top { position: absolute; left: 0; right: 0; top: 0; z-index: 15; padding: 4% 5% 90px; color: #fff; font-family: 'Open Sans', sans-serif; background: linear-gradient(rgba(11,12,16,.9), transparent); opacity: 0; transition: opacity .25s; pointer-events: none; }
+    #top.on { opacity: 1; }
+    #title { font-size: 3.4vh; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #sub { font-size: 2.8vh; opacity: .85; margin-bottom: 2vh; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #sub:empty { display: none; }
     #row { display: flex; align-items: center; gap: 2vw; font-size: 2.6vh; }
     #state { width: 3vh; text-align: center; }
     #track { flex: 1; height: .7vh; border-radius: 1vh; background: rgba(255,255,255,.25); overflow: hidden; }
@@ -33,7 +38,8 @@
   <!-- Our own video element and our own small controls (below): the Cast framework plays into this element and has no screen of its own over it. -->
   <video class="castMediaElement" id="video"></video>
   <div id="icecast"></div>
-  <div id="hud"><div id="title"></div><div id="row"><span id="state">▶</span><span id="now"></span><div id="track"><div id="fill"></div></div><span id="total"></span></div></div>
+  <div id="top"><div id="title"></div></div>
+  <div id="hud"><div id="sub"></div><div id="row"><span id="state">▶</span><span id="now"></span><div id="track"><div id="fill"></div></div><span id="total"></span></div></div>
   <div id="splash"><img src="logo.png" alt="Ice Screen"></div>
   <!-- (The Cast framework is loaded after the logo is in the page: in the head it held the page back, and the TV showed a blank screen until the framework had come.) -->
   <script src="https://www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js"></script>
@@ -80,6 +86,7 @@
     // The look of the TV player: the title and a thin progress bar with the times at the bottom, over a dark fade, for a few seconds when something changes.
     const bar = document.getElementById('bar');
     const hud = document.getElementById('hud');
+    const top = document.getElementById('top');
     const fmt = (s) => {
       if (!isFinite(s) || s < 0) return '--:--';
       const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = Math.floor(s % 60);
@@ -95,12 +102,14 @@
       document.getElementById('state').textContent = paused ? '❚❚' : '▶';
       const meta = player.getMediaInformation() && player.getMediaInformation().metadata;
       document.getElementById('title').textContent = (meta && meta.title) || '';
+      document.getElementById('sub').textContent = (meta && meta.subtitle) || '';
     };
     const showHud = (stay) => {
       paint();
       hud.classList.add('on');
+      top.classList.add('on');
       clearTimeout(hideTimer);
-      if (!stay) hideTimer = setTimeout(() => hud.classList.remove('on'), 4000);
+      if (!stay) hideTimer = setTimeout(() => { hud.classList.remove('on'); top.classList.remove('on'); }, 4000);
     };
     setInterval(() => { if (hud.classList.contains('on')) paint(); }, 500);
     // (each one is added on its own, and only when this Cast version has the event: one missing name must never stop the receiver from starting)
