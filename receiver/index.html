@@ -102,8 +102,7 @@
     const note = (text) => {
       if (seenNames.has(text)) return;
       seenNames.add(text);
-      dbg.textContent = [...seenNames].slice(-8).join(' | ');
-      dbg.style.display = 'block';
+      console.log('[ice-cast] ' + text); // (it was shown on the screen while the pause panel was being found: it is only logged now)
     };
     const hideFramework = (node) => {
       if (!node || node.nodeType !== 1) return;
@@ -269,6 +268,8 @@
     // The tracks stay until the sender replaces, removes or resets them (a sender that loads another title sends `reset` first): the receiver does not guess when a title is "another".
 
     context.start({
+      // (what other devices on the network show as the app's status until a title is known)
+      statusText: 'Ice Cast',
       // The channel is JSON: messages arrive as objects and are answered as objects.
       customNamespaces: { [NAMESPACE]: cast.framework.system.MessageType.JSON },
     });
