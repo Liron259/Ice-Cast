@@ -20,8 +20,9 @@
     #splash img { height: 34vh; }
     #hud { position: absolute; left: 0; right: 0; bottom: 0; z-index: 15; padding: 90px 5% 4%; color: #fff; font-family: 'Open Sans', sans-serif;
       background: linear-gradient(transparent, rgba(11,12,16,.92)); opacity: 0; transition: opacity .25s; pointer-events: none; }
+    #badge.on { opacity: 1; }
     #hud.on { opacity: 1; }
-    #badge { position: fixed; top: 4vh; right: 4vw; font-size: 2.2vh; letter-spacing: .15em; padding: .6vh 1.4vh; border-radius: 3vh; background: rgba(76,141,255,.9); }
+    #badge { position: fixed; z-index: 30; opacity: 0; transition: opacity .3s; top: 4vh; right: 4vw; color: #fff; font-family: sans-serif; font-size: 2.2vh; letter-spacing: .15em; padding: .6vh 1.4vh; border-radius: 3vh; background: rgba(76,141,255,.9); }
     #title { font-size: 3.4vh; font-weight: 600; margin-bottom: 2vh; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     #row { display: flex; align-items: center; gap: 2vw; font-size: 2.6vh; }
     #state { width: 3vh; text-align: center; }
@@ -33,7 +34,8 @@
 <body>
   <cast-media-player></cast-media-player>
   <div id="icecast"></div>
-  <div id="hud"><div id="badge">ICE CAST</div><div id="title"></div><div id="row"><span id="state">▶</span><span id="now"></span><div id="track"><div id="fill"></div></div><span id="total"></span></div></div>
+  <div id="badge">ICE CAST v3</div>
+  <div id="hud"><div id="title"></div><div id="row"><span id="state">▶</span><span id="now"></span><div id="track"><div id="fill"></div></div><span id="total"></span></div></div>
   <div id="splash"><img src="logo.png" alt="Ice Screen"></div>
   <!-- (The Cast framework is loaded after the logo is in the page: in the head it held the page back, and the TV showed a blank screen until the framework had come.) -->
   <script src="https://www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js"></script>
@@ -45,8 +47,26 @@
     const context = cast.framework.CastReceiverContext.getInstance();
     const player = context.getPlayerManager();
 
+    // A small badge shows that this is the Ice Cast receiver, its version, and the last message that came from the phone (so it can be seen on the TV that the phone reaches it).
+    const badge = document.getElementById('badge');
+    let badgeTimer = 0;
+    const say = (text) => {
+      badge.textContent = text;
+      badge.classList.add('on');
+      clearTimeout(badgeTimer);
+      badgeTimer = setTimeout(() => badge.classList.remove('on'), 7000);
+    };
+    say('ICE CAST v3');
+    const seen = (transport) => ({
+      ...transport,
+      onMessage: (handler) => transport.onMessage((senderId, message) => {
+        try { say('ICE CAST v3 · ' + (message && message.type ? message.type : 'message')); } catch (e) { /* only a hint */ }
+        handler(senderId, message);
+      }),
+    });
+
     const engine = new IceCastReceiver({
-      transport: cafTransport(context),
+      transport: seen(cafTransport(context)),
       clock: cafClock(player),
       renderer: createDomRenderer(document.getElementById('icecast')),
       info: { name: 'ice-cast-web-receiver', version: '0.1.0' },
