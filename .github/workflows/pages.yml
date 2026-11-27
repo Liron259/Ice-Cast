@@ -27,17 +27,23 @@ jobs:
           node-version: 22
       - run: npm test
 
-  deploy:
+  # The page is packed in one job and published by the next: GitHub publishes an artifact that an EARLIER job uploaded (packing and publishing in one job found no artifact).
+  build:
     needs: test
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
           path: .
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - id: deployment
         uses: actions/deploy-pages@v4
