@@ -25,10 +25,11 @@
     #top { position: absolute; left: 0; right: 0; top: 0; z-index: 15; padding: 4% 5% 90px; color: #fff; font-family: 'Open Sans', sans-serif; background: linear-gradient(rgba(11,12,16,.9), transparent); opacity: 0; transition: opacity .25s; pointer-events: none; }
     #top.on { opacity: 1; }
     #title { font-size: 3.4vh; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    #sub { font-size: 2.8vh; opacity: .85; margin-bottom: 2vh; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #sub { font-size: 2.8vh; margin-bottom: 2vh; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     #sub:empty { display: none; }
     #row { display: flex; align-items: center; gap: 2vw; font-size: 2.6vh; }
-    #state { width: 3vh; text-align: center; }
+    #state { width: 3vh; height: 3vh; display: flex; align-items: center; justify-content: center; flex: none; }
+    #state svg { width: 100%; height: 100%; fill: #fff; display: block; }
     #track { flex: 1; height: .7vh; border-radius: 1vh; background: rgba(255,255,255,.25); overflow: hidden; }
     #fill { height: 100%; width: 0; background: #4c8dff; }
     #icecast { position: absolute; inset: 0; pointer-events: none; z-index: 10; }
@@ -39,7 +40,7 @@
   <video class="castMediaElement" id="video"></video>
   <div id="icecast"></div>
   <div id="top"><div id="title"></div></div>
-  <div id="hud"><div id="sub"></div><div id="row"><span id="state">▶</span><span id="now"></span><div id="track"><div id="fill"></div></div><span id="total"></span></div></div>
+  <div id="hud"><div id="sub"></div><div id="row"><span id="state"></span><span id="now"></span><div id="track"><div id="fill"></div></div><span id="total"></span></div></div>
   <div id="splash"><img src="logo.png" alt="Ice Screen"></div>
   <!-- (The Cast framework is loaded after the logo is in the page: in the head it held the page back, and the TV showed a blank screen until the framework had come.) -->
   <script src="https://www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js"></script>
@@ -99,7 +100,7 @@
       document.getElementById('now').textContent = fmt(t);
       document.getElementById('total').textContent = fmt(d);
       const paused = player.getPlayerState() === cast.framework.messages.PlayerState.PAUSED;
-      document.getElementById('state').textContent = paused ? '❚❚' : '▶';
+      document.getElementById('state').innerHTML = paused ? '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>' : '<svg viewBox="0 0 24 24"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg>';
       const meta = player.getMediaInformation() && player.getMediaInformation().metadata;
       document.getElementById('title').textContent = (meta && meta.title) || '';
       document.getElementById('sub').textContent = (meta && meta.subtitle) || '';
@@ -118,7 +119,20 @@
     on(events.PLAYING, () => showHud(false));
     on(events.SEEKED, () => showHud(false));
     on(events.PLAYER_LOAD_COMPLETE, () => showHud(false));
-    window.addEventListener('keydown', () => showHud(false));
+    // The remote's direction keys and OK are ours: they are taken before the Cast framework sees them (it brings up its own controls on them), and they show our bar and act on the video.
+    window.addEventListener('keydown', (e) => {
+      const key = e.key;
+      if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Enter'].includes(key)) return showHud(false);
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      const d = player.getDurationSec();
+      if (key === 'Enter') {
+        if (player.getPlayerState() === cast.framework.messages.PlayerState.PAUSED) player.play(); else player.pause();
+      } else if ((key === 'ArrowLeft' || key === 'ArrowRight') && isFinite(d) && d > 0) {
+        player.seek(Math.min(d, Math.max(0, player.getCurrentTimeSec() + (key === 'ArrowLeft' ? -10 : 10))));
+      }
+      showHud(false);
+    }, true);
 
     // The tracks stay until the sender replaces, removes or resets them (a sender that loads another title sends `reset` first): the receiver does not guess when a title is "another".
 
