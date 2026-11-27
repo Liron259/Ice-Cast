@@ -95,7 +95,7 @@
     };
     let hideTimer = 0;
     const paint = () => {
-      const t = player.getCurrentTimeSec(), d = player.getDurationSec();
+      const t = target !== null ? target : player.getCurrentTimeSec(), d = player.getDurationSec();
       document.getElementById('fill').style.width = (isFinite(d) && d > 0 ? Math.min(100, (t / d) * 100) : 0) + '%';
       document.getElementById('now').textContent = fmt(t);
       document.getElementById('total').textContent = fmt(d);
@@ -119,18 +119,54 @@
     on(events.PLAYING, () => showHud(false));
     on(events.SEEKED, () => showHud(false));
     on(events.PLAYER_LOAD_COMPLETE, () => showHud(false));
-    // The remote's direction keys and OK are ours: they are taken before the Cast framework sees them (it brings up its own controls on them), and they show our bar and act on the video.
+    // The remote's direction keys, OK and the media keys are ours: they are taken before the Cast framework sees them (it brings up its own controls on them), and they show our bar and act on the video.
+    // Seeking follows the app's TV player: a tap moves 15 s; held for 0.4 s the steps are a minute (one every 0.3 s); held for 2.5 s they are five minutes. The bar shows where it will go, and the jump
+    // is made 0.7 s after the last key.
+    const STEP_SHORT = 15, STEP_LONG = 60, STEP_VERY_LONG = 300, HOLD_LONG_MS = 400, HOLD_VERY_LONG_MS = 2500, REPEAT_GAP_MS = 150, HOLD_STEP_EVERY_MS = 300, APPLY_AFTER_MS = 700;
+    let target = null, applyTimer = 0, hold = { dir: 0, start: 0, last: 0, stepped: 0 };
+    const seekKey = (dir) => {
+      const d = player.getDurationSec();
+      if (!(isFinite(d) && d > 0)) return; // (a live channel has nothing to seek)
+      const t = Date.now();
+      const repeated = hold.dir === dir && t - hold.last < REPEAT_GAP_MS;
+      hold.last = t;
+      let step = 0;
+      if (!repeated) {
+        hold = { dir, start: t, last: t, stepped: t };
+        step = STEP_SHORT;
+      } else {
+        const held = t - hold.start;
+        if (held >= HOLD_LONG_MS && t - hold.stepped >= HOLD_STEP_EVERY_MS) {
+          hold.stepped = t;
+          step = held >= HOLD_VERY_LONG_MS ? STEP_VERY_LONG : STEP_LONG;
+        }
+      }
+      if (!step) return;
+      target = Math.min(d, Math.max(0, (target === null ? player.getCurrentTimeSec() : target) + dir * step));
+      clearTimeout(applyTimer);
+      applyTimer = setTimeout(() => { const to = target; target = null; if (to !== null) player.seek(to); showHud(false); }, APPLY_AFTER_MS);
+    };
+    const togglePlay = () => {
+      if (target !== null) { clearTimeout(applyTimer); const to = target; target = null; player.seek(to); return; } // (OK while moving the bar: go there now)
+      if (player.getPlayerState() === cast.framework.messages.PlayerState.PAUSED) player.play(); else player.pause();
+    };
+    const KEYS = { Enter: 'ok', ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down',
+      MediaPlayPause: 'toggle', MediaPlay: 'play', MediaPause: 'pause', MediaFastForward: 'right', MediaRewind: 'left', MediaTrackNext: 'right', MediaTrackPrevious: 'left' };
+    const CODES = { 179: 'toggle', 85: 'toggle', 126: 'play', 127: 'pause', 228: 'right', 90: 'right', 227: 'left', 89: 'left' }; // (the remotes' key codes for the same keys)
+    let lastToggle = 0;
     window.addEventListener('keydown', (e) => {
-      const key = e.key;
-      if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Enter'].includes(key)) return showHud(false);
+      const action = KEYS[e.key] || CODES[e.keyCode];
+      if (!action) return showHud(false);
       e.preventDefault();
       e.stopImmediatePropagation();
-      const d = player.getDurationSec();
-      if (key === 'Enter') {
-        if (player.getPlayerState() === cast.framework.messages.PlayerState.PAUSED) player.play(); else player.pause();
-      } else if ((key === 'ArrowLeft' || key === 'ArrowRight') && isFinite(d) && d > 0) {
-        player.seek(Math.min(d, Math.max(0, player.getCurrentTimeSec() + (key === 'ArrowLeft' ? -10 : 10))));
-      }
+      if (action === 'ok' || action === 'toggle') {
+        if (Date.now() - lastToggle < 300) return; // (one press that arrives twice)
+        lastToggle = Date.now();
+        togglePlay();
+      } else if (action === 'play') player.play();
+      else if (action === 'pause') player.pause();
+      else if (action === 'left') seekKey(-1);
+      else if (action === 'right') seekKey(1);
       showHud(false);
     }, true);
 
