@@ -1,6 +1,6 @@
 {
   "name": "ice-cast",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Timed text (subtitles) for Google Cast: an open protocol, a sender, a receiver and adapters for any player.",
   "type": "module",
   "private": true,

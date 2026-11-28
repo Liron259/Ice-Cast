@@ -1,7 +1,8 @@
 <!doctype html>
 <!--
   The Ice Cast receiver: the page a Chromecast / Google TV opens when a sender starts your receiver application (see README.md in this folder).
-  It is the Cast Web Receiver (CAF) as usual for playing, plus the Ice Cast engine, which draws subtitles from what the sender sends on its own channel.
+  It is the Cast Web Receiver (CAF) playing into its own video element, plus the Ice Cast engine, which draws subtitles from what the sender sends on its own channel, and a small player screen
+  of its own: the name and the episode or programme, a thin progress bar with the times, the melting logo while it loads, and the remote's keys.
   Nothing here needs a build: host this folder as it is (every file is plain JavaScript modules).
 -->
 <html lang="en">
@@ -11,21 +12,20 @@
   <title>Ice Cast receiver</title>
   <style>
     html, body { margin: 0; height: 100%; background: #0b0c10; overflow: hidden; }
-    /* The Ice Screen logo in the middle of the screen while the receiver starts and loads (the player shows its splash image until the video plays). */
+
+    /* The picture. The Cast framework plays into this element and draws no screen of its own over it. */
     #video { position: absolute; inset: 0; width: 100%; height: 100%; background: #000; object-fit: contain; }
-    /* The subtitle layer: over the picture, below nothing. The engine puts its text in here. */
-    /* The logo, in the middle, over everything until the video has loaded (and while nothing is playing). */
-    #splash { position: absolute; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; background: #0b0c10; transition: opacity .4s; }
-    #splash.gone { opacity: 0; pointer-events: none; }
-    /* The animation's own square (the logo is about half of it): the still first frame fills the same square, so the animation starts exactly where the picture was. */
-    #melt { position: relative; width: 56vh; height: 56vh; }
-    #melt img, #melt canvas, #melt svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-    #hud { position: absolute; left: 0; right: 0; bottom: 0; z-index: 15; padding: 90px 5% 4%; color: #fff; font-family: 'Open Sans', sans-serif;
-      background: linear-gradient(transparent, rgba(11,12,16,.92)); opacity: 0; transition: opacity .25s; pointer-events: none; }
-    #hud.on { opacity: 1; }
-    /* The name (series, movie or channel) at the top left, on a fade from the top edge; the programme or the episode above the progress bar. */
-    #top { position: absolute; left: 0; right: 0; top: 0; z-index: 15; padding: 4% 5% 90px; color: #fff; font-family: 'Open Sans', sans-serif; background: linear-gradient(rgba(11,12,16,.9), transparent); opacity: 0; transition: opacity .25s; pointer-events: none; }
-    #top.on { opacity: 1; }
+    /* The framework's own controls panel (the element <touch-controls>, which comes up on pause) is never shown: the bar below is the only one. */
+    touch-controls { display: none !important; }
+
+    /* The subtitle layer, over the picture: the engine puts its text in here. */
+    #icecast { position: absolute; inset: 0; pointer-events: none; z-index: 10; }
+
+    /* The name (series, movie or channel) at the top, on a fade from the edge; the episode or the programme above the progress bar, which sits at the bottom on a fade. Both show for a few seconds. */
+    #top, #hud { position: absolute; left: 0; right: 0; z-index: 15; color: #fff; font-family: 'Open Sans', sans-serif; opacity: 0; transition: opacity .25s; pointer-events: none; }
+    #top { top: 0; padding: 4% 5% 90px; background: linear-gradient(rgba(11,12,16,.9), transparent); }
+    #hud { bottom: 0; padding: 90px 5% 4%; background: linear-gradient(transparent, rgba(11,12,16,.92)); }
+    #top.on, #hud.on { opacity: 1; }
     #title { font-size: 3.4vh; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     #sub { font-size: 2.8vh; margin-bottom: 2vh; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     #sub:empty { display: none; }
@@ -34,25 +34,26 @@
     #state svg { width: 100%; height: 100%; fill: #fff; display: block; }
     #track { flex: 1; height: .7vh; border-radius: 1vh; background: rgba(255,255,255,.25); overflow: hidden; }
     #fill { height: 100%; width: 0; background: #4c8dff; }
-    /* The poster (or the channel's logo) behind the logo while loading, blurred and dark; */
+
+    /* The launch screen, over everything until the video has loaded (and whenever nothing is playing): the poster (or the channel's logo) blurred and dark behind, and the logo melting in the
+       middle. #melt is the animation's own square (the logo is about half of it); the still first frame fills the same square, so the animation starts exactly where the picture was. */
+    #splash { position: absolute; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; background: #0b0c10; transition: opacity .4s; }
+    #splash.gone { opacity: 0; pointer-events: none; }
     #splashbg { position: absolute; inset: -4%; background: center / cover no-repeat; filter: blur(18px) brightness(.45); opacity: 0; transition: opacity .5s; }
     #splashbg.on { opacity: 1; }
-    #dbg { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); text-align: center; z-index: 50; max-width: 80vw; font: 2.6vh monospace; color: #9f9; background: rgba(0,0,0,.6); padding: .4vh .8vh; display: none; white-space: pre-wrap; }
-    /* The framework's own controls panel (found with the diagnostic line: it is the element <touch-controls>). */
-    touch-controls { display: none !important; }
-    #icecast { position: absolute; inset: 0; pointer-events: none; z-index: 10; }
+    #melt { position: relative; width: 56vh; height: 56vh; }
+    #melt img, #melt canvas, #melt svg { position: absolute; inset: 0; width: 100%; height: 100%; }
   </style>
 </head>
 <body>
-  <!-- Our own video element and our own small controls (below): the Cast framework plays into this element and has no screen of its own over it. -->
   <video class="castMediaElement" id="video"></video>
   <div id="icecast"></div>
   <div id="top"><div id="title"></div></div>
   <div id="hud"><div id="sub"></div><div id="row"><span id="state"></span><span id="now"></span><div id="track"><div id="fill"></div></div><span id="total"></span></div></div>
-  <div id="dbg"></div>
   <div id="splash"><div id="splashbg"></div><div id="melt"><img id="logoimg" src="first.png" alt="Ice Screen"></div></div>
-  <!-- (The Cast framework is loaded after the logo is in the page: in the head it held the page back, and the TV showed a blank screen until the framework had come.) -->
-  <!-- The melt animation of the app's launch screen, played in the splash (lottie-web; without it the still logo stays). -->
+
+  <!-- (Scripts come after the launch screen is in the page: in the head they held it back, and the TV showed a blank screen until they had loaded.) -->
+  <!-- lottie-web plays the melt animation of the app's launch screen; without it the still logo stays. -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/lottie-web/5.12.2/lottie.min.js"></script>
   <script src="https://www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js"></script>
 
@@ -60,58 +61,47 @@
     import { IceCastReceiver, NAMESPACE, createDomRenderer } from '../src/index.js';
     import { cafClock, cafTransport } from '../adapters/caf-receiver.js';
 
+    const $ = (id) => document.getElementById(id);
     const context = cast.framework.CastReceiverContext.getInstance();
     const player = context.getPlayerManager();
+    const events = cast.framework.events.EventType;
+    // Each listener is added on its own, and only when this Cast version has the event: one missing name must never stop the receiver from starting.
+    const on = (name, fn) => {
+      try { if (name) player.addEventListener(name, fn); } catch (e) { console.warn('[ice-cast] no event', e); }
+    };
 
-    const engine = new IceCastReceiver({
+    // ---- Subtitles (the Ice Cast engine). The tracks stay until the sender replaces, removes or resets them: the receiver does not guess when a title is "another".
+    new IceCastReceiver({
       transport: cafTransport(context),
       clock: cafClock(player),
-      renderer: createDomRenderer(document.getElementById('icecast')),
-      info: { name: 'ice-cast-web-receiver', version: '0.1.0' },
-    });
-    engine.start();
+      renderer: createDomRenderer($('icecast')),
+      info: { name: 'ice-cast-web-receiver', version: '0.2.0' },
+    }).start();
 
-    // The logo goes when the video has loaded, and comes back when nothing is loaded any more.
-    const splash = document.getElementById('splash');
-    // The logo melts (the same animation as the app's launch screen) while the receiver loads, and again whenever the splash comes back. Without the animation library the still logo stays.
-    const meltEl = document.getElementById('melt');
+    // ---- The launch screen: the logo melts while the receiver loads, and again whenever it comes back (nothing is playing); the poster is put behind it once the title is known.
+    const splash = $('splash');
     let melt = null;
     const playMelt = () => {
       try {
         if (!window.lottie) return;
         if (melt) { melt.goToAndPlay(0, true); return; }
-        melt = window.lottie.loadAnimation({ container: meltEl, renderer: 'canvas', loop: false, autoplay: true, path: 'melt.json', rendererSettings: { clearCanvas: true } });
+        melt = window.lottie.loadAnimation({ container: $('melt'), renderer: 'canvas', loop: false, autoplay: true, path: 'melt.json', rendererSettings: { clearCanvas: true } });
         // (the still goes when the animation's first frame has been drawn)
-        melt.addEventListener('DOMLoaded', () => setTimeout(() => { document.getElementById('logoimg').style.display = 'none'; }, 60));
+        melt.addEventListener('DOMLoaded', () => setTimeout(() => { $('logoimg').style.display = 'none'; }, 60));
       } catch (e) {
         console.warn('[ice-cast] no melt animation', e);
       }
     };
     playMelt();
-    const events = cast.framework.events.EventType;
-    player.addEventListener(events.PLAYER_LOAD_COMPLETE, () => splash.classList.add('gone'));
-    player.addEventListener(events.MEDIA_FINISHED, () => { splash.classList.remove('gone'); playMelt(); });
-    player.addEventListener(events.ERROR, () => { splash.classList.remove('gone'); playMelt(); });
+    on(events.PLAYER_LOAD_COMPLETE, () => splash.classList.add('gone'));
+    on(events.MEDIA_FINISHED, () => { splash.classList.remove('gone'); playMelt(); });
+    on(events.ERROR, () => { splash.classList.remove('gone'); playMelt(); });
 
-    // The framework's own controls (the panel that comes up on pause) are made of its own custom elements (cast-...) put into the page. Ours are plain elements, so every element with a name
-    // that starts with "cast-" is hidden as soon as it appears, and its name is logged (so it can be seen which one it was).
-    // (A short list on the screen, top left, of every element that appears in the page after it has loaded, and of the media session's state: it shows what the pause panel is made of, if it is in the page.)
-    const dbg = document.getElementById('dbg');
-    const seenNames = new Set();
-    const note = (text) => {
-      if (seenNames.has(text)) return;
-      seenNames.add(text);
-      console.log('[ice-cast] ' + text); // (it was shown on the screen while the pause panel was being found: it is only logged now)
-    };
+    // ---- The framework's own elements (its pause panel is <touch-controls>) are hidden as soon as they appear: the page has its own bar.
     const hideFramework = (node) => {
       if (!node || node.nodeType !== 1) return;
       const name = node.localName || '';
-      if (!['script', 'style', 'link', 'meta'].includes(name) && !node.closest('#icecast, #top, #hud, #splash, #dbg')) note('+ ' + name + (node.id ? '#' + node.id : '') + (node.className && typeof node.className === 'string' ? '.' + node.className.split(' ')[0] : ''));
-      if ((name.startsWith('cast-') || name === 'touch-controls' || name.endsWith('-controls')) && !node.dataset.iceHidden) {
-        node.dataset.iceHidden = '1';
-        node.style.setProperty('display', 'none', 'important');
-        console.log('[ice-cast] hid the framework element', name);
-      }
+      if (name.startsWith('cast-') || name.endsWith('-controls')) node.style.setProperty('display', 'none', 'important');
       for (const child of node.children || []) hideFramework(child);
     };
     try {
@@ -121,78 +111,50 @@
       console.warn('[ice-cast] could not watch the page', e);
     }
 
-    // Ending the cast: the media is stopped first (the phones on the network are told it has ended, so their cast cards go), then the receiver is closed a moment later and the Chromecast is free.
-    let closing = false;
-    const closeCast = () => {
-      if (closing) return;
-      closing = true;
-      try { player.stop(); } catch (e) { /* nothing playing */ }
-      setTimeout(() => { try { context.stop(); } catch (e) { console.warn('[ice-cast] could not stop', e); } }, 400);
-      setTimeout(() => { closing = false; }, 3000); // (if the receiver is still here, Back works again)
-    };
-
-    // Back on the remote stops the cast (the receiver closes and the TV returns to its home screen). The remotes send different keys for it.
-    const BACK = new Set(['GoBack', 'BrowserBack', 'Escape', 'Backspace']);
-    window.addEventListener('keydown', (e) => {
-      if (BACK.has(e.key) || e.keyCode === 4 || e.keyCode === 27 || e.keyCode === 10009) {
-        e.preventDefault();
-        closeCast();
-      }
-    });
-    // When the last phone leaves (the viewer pressed Stop on the remote, or the phone is gone), the receiver closes too.
-    try {
-      context.addEventListener(cast.framework.system.EventType.SENDER_DISCONNECTED, () => {
-        if (context.getSenders().length === 0) closeCast();
-      });
-    } catch (e) {
-      console.warn('[ice-cast] could not watch the senders', e);
-    }
-
-    // The look of the TV player: the title and a thin progress bar with the times at the bottom, over a dark fade, for a few seconds when something changes.
-    const bar = document.getElementById('bar');
-    const hud = document.getElementById('hud');
-    const top = document.getElementById('top');
-    const fmt = (s) => {
-      if (!isFinite(s) || s < 0) return '--:--';
-      const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = Math.floor(s % 60);
-      return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0');
-    };
-    let hideTimer = 0;
-    const paint = () => {
-      const t = target !== null ? target : player.getCurrentTimeSec(), d = player.getDurationSec();
-      document.getElementById('fill').style.width = (isFinite(d) && d > 0 ? Math.min(100, (t / d) * 100) : 0) + '%';
-      document.getElementById('now').textContent = fmt(t);
-      document.getElementById('total').textContent = fmt(d);
-      const paused = player.getPlayerState() === cast.framework.messages.PlayerState.PAUSED;
-      document.getElementById('state').innerHTML = paused ? '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>' : '<svg viewBox="0 0 24 24"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg>';
-      const meta = player.getMediaInformation() && player.getMediaInformation().metadata;
-      document.getElementById('title').textContent = (meta && meta.title) || '';
-      document.getElementById('sub').textContent = (meta && meta.subtitle) || '';
-    };
-    // What is playing: the receiver's status text (what other phones show as "now playing") is its name, then the title; the poster is put behind the logo.
-    const splashBg = document.getElementById('splashbg');
+    // ---- What is playing. The title and the episode (or programme) are drawn on the bar; the receiver's status text, which other devices on the network show, is the same; the poster goes
+    // behind the logo. The status is broadcast again, with the media information in it, once the title is known.
     let lastTitle = null;
     const updateMeta = () => {
       try {
-        const info = player.getMediaInformation();
-        const meta = info && info.metadata;
+        const meta = player.getMediaInformation() && player.getMediaInformation().metadata;
         if (!meta) return;
         const text = [meta.title, meta.subtitle].filter(Boolean).join(' · ');
         if (text && text !== lastTitle) {
           lastTitle = text;
           context.setApplicationState(text);
-          // (other phones on the network get what is playing from the status the receiver broadcasts: it is sent again, with the media information in it, now that the title is known)
           try { player.broadcastStatus(true); } catch (e) { console.warn('[ice-cast] could not broadcast the status', e); }
         }
         const img = meta.images && meta.images[0] && meta.images[0].url;
         if (img) {
-          splashBg.style.backgroundImage = 'url("' + img.replace(/"/g, '%22') + '")';
-          splashBg.classList.add('on');
+          $('splashbg').style.backgroundImage = 'url("' + img.replace(/"/g, '%22') + '")';
+          $('splashbg').classList.add('on');
         }
       } catch (e) {
         console.warn('[ice-cast] could not read what is playing', e);
       }
     };
+
+    // ---- The bar: the name at the top, the episode or programme above the progress bar with a play or pause mark and the times; shown for a few seconds when something changes (kept up while paused).
+    const top = $('top');
+    const hud = $('hud');
+    const fmt = (s) => {
+      if (!isFinite(s) || s < 0) return '--:--';
+      const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = Math.floor(s % 60);
+      return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0');
+    };
+    let target = null; // where a seek in progress will land (the bar shows it before the jump is made)
+    const paint = () => {
+      const t = target !== null ? target : player.getCurrentTimeSec(), d = player.getDurationSec();
+      $('fill').style.width = (isFinite(d) && d > 0 ? Math.min(100, (t / d) * 100) : 0) + '%';
+      $('now').textContent = fmt(t);
+      $('total').textContent = fmt(d);
+      const paused = player.getPlayerState() === cast.framework.messages.PlayerState.PAUSED;
+      $('state').innerHTML = paused ? '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>' : '<svg viewBox="0 0 24 24"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg>';
+      const meta = player.getMediaInformation() && player.getMediaInformation().metadata;
+      $('title').textContent = (meta && meta.title) || '';
+      $('sub').textContent = (meta && meta.subtitle) || '';
+    };
+    let hideTimer = 0;
     const showHud = (stay) => {
       paint();
       hud.classList.add('on');
@@ -201,26 +163,37 @@
       if (!stay) hideTimer = setTimeout(() => { hud.classList.remove('on'); top.classList.remove('on'); }, 4000);
     };
     setInterval(() => { if (hud.classList.contains('on')) paint(); }, 500);
-    // (each one is added on its own, and only when this Cast version has the event: one missing name must never stop the receiver from starting)
-    const on = (name, fn) => { try { if (name) player.addEventListener(name, fn); } catch (e) { console.warn('[ice-cast] no event', e); } };
-    // The system's own controls follow the media session: it is kept saying "playing" and without metadata while paused (untested: the panel may not come from it).
-    const keepSession = () => {
-      try {
-        if (!navigator.mediaSession) { note('no mediaSession'); return; }
-        navigator.mediaSession.playbackState = 'playing';
-      } catch (e) { note('mediaSession: ' + e.message); }
-    };
-    on(events.PAUSE, () => { showHud(true); keepSession(); setTimeout(keepSession, 300); });
+    on(events.PAUSE, () => showHud(true));
     on(events.PLAYING, () => showHud(false));
     on(events.SEEKED, () => showHud(false));
     on(events.PLAYER_LOAD_COMPLETE, () => { updateMeta(); showHud(false); });
     on(events.PLAYER_LOADING, updateMeta);
     on(events.MEDIA_INFORMATION_CHANGED, updateMeta);
-    // The remote's direction keys, OK and the media keys are ours: they are taken before the Cast framework sees them (it brings up its own controls on them), and they show our bar and act on the video.
-    // Seeking follows the app's TV player: a tap moves 15 s; held for 0.4 s the steps are a minute (one every 0.3 s); held for 2.5 s they are five minutes. The bar shows where it will go, and the jump
-    // is made 0.7 s after the last key.
+
+    // ---- Ending the cast. The media is stopped first (the phones on the network are told it has ended, so their cast cards go), then the receiver is closed a moment later and the Chromecast is
+    // free. Back on the remote does it, and so does the last phone leaving (the viewer pressed Stop on the phone's remote, or the phone is gone).
+    let closing = false;
+    const closeCast = () => {
+      if (closing) return;
+      closing = true;
+      try { player.stop(); } catch (e) { /* nothing playing */ }
+      setTimeout(() => { try { context.stop(); } catch (e) { console.warn('[ice-cast] could not stop', e); } }, 400);
+      setTimeout(() => { closing = false; }, 3000); // (if the receiver is still here, Back works again)
+    };
+    try {
+      context.addEventListener(cast.framework.system.EventType.SENDER_DISCONNECTED, () => {
+        if (context.getSenders().length === 0) closeCast();
+      });
+    } catch (e) {
+      console.warn('[ice-cast] could not watch the senders', e);
+    }
+
+    // ---- The remote's keys. They are taken before the Cast framework sees them (it brings up controls of its own on them) and act on the video here.
+    // Seeking follows the app's TV player: a tap moves 15 s; held for 0.4 s the steps are a minute (one every 0.3 s); held for 2.5 s they are five minutes. The bar shows where it will go, and
+    // the jump is made 0.7 s after the last key.
     const STEP_SHORT = 15, STEP_LONG = 60, STEP_VERY_LONG = 300, HOLD_LONG_MS = 400, HOLD_VERY_LONG_MS = 2500, REPEAT_GAP_MS = 150, HOLD_STEP_EVERY_MS = 300, APPLY_AFTER_MS = 700;
-    let target = null, applyTimer = 0, hold = { dir: 0, start: 0, last: 0, stepped: 0 };
+    let applyTimer = 0;
+    let hold = { dir: 0, start: 0, last: 0, stepped: 0 };
     const seekKey = (dir) => {
       const d = player.getDurationSec();
       if (!(isFinite(d) && d > 0)) return; // (a live channel has nothing to seek)
@@ -250,10 +223,10 @@
     const KEYS = { Enter: 'ok', ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down',
       MediaPlayPause: 'toggle', MediaPlay: 'play', MediaPause: 'pause', MediaFastForward: 'right', MediaRewind: 'left', MediaTrackNext: 'right', MediaTrackPrevious: 'left' };
     const CODES = { 179: 'toggle', 85: 'toggle', 126: 'play', 127: 'pause', 228: 'right', 90: 'right', 227: 'left', 89: 'left' }; // (the remotes' key codes for the same keys)
-    let lastToggle = 0;
     const isBack = (e) => e.key === 'GoBack' || e.key === 'BrowserBack' || e.key === 'XF86Back' || e.key === 'Escape' || e.key === 'Backspace' || e.keyCode === 4 || e.keyCode === 27 || e.keyCode === 10009;
+    let lastToggle = 0;
     window.addEventListener('keydown', (e) => {
-      if (isBack(e)) { // (Back stops the cast: taken first, so nothing of the framework's can answer it before)
+      if (isBack(e)) {
         e.preventDefault();
         e.stopImmediatePropagation();
         closeCast();
@@ -274,11 +247,8 @@
       showHud(false);
     }, true);
 
-    // The tracks stay until the sender replaces, removes or resets them (a sender that loads another title sends `reset` first): the receiver does not guess when a title is "another".
-
     context.start({
-      // (what other devices on the network show as the app's status until a title is known)
-      statusText: 'Ice Cast',
+      statusText: 'Ice Cast', // (what other devices on the network show as the app's status until a title is known)
       // The channel is JSON: messages arrive as objects and are answered as objects.
       customNamespaces: { [NAMESPACE]: cast.framework.system.MessageType.JSON },
     });
