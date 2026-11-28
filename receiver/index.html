@@ -128,6 +128,7 @@
       closing = true;
       try { player.stop(); } catch (e) { /* nothing playing */ }
       setTimeout(() => { try { context.stop(); } catch (e) { console.warn('[ice-cast] could not stop', e); } }, 400);
+      setTimeout(() => { closing = false; }, 3000); // (if the receiver is still here, Back works again)
     };
 
     // Back on the remote stops the cast (the receiver closes and the TV returns to its home screen). The remotes send different keys for it.
