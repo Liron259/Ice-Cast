@@ -105,3 +105,7 @@ export class IceCastReceiver {
   handle(senderId: string, raw: unknown): void;
 }
 export function createDomRenderer(root: HTMLElement): Renderer;
+/** The direction of a line of subtitles by its letters (marks, digits and spaces never decide it); left to right when it has no letters. */
+export function lineDirection(line: string): 'rtl' | 'ltr';
+/** Takes the direction controls (marks, embeddings, overrides, isolates) out of a text. */
+export function stripBidiControls(text: string): string;

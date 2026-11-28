@@ -1,5 +1,6 @@
 // @ts-check
 import { parseMarkup } from './markup.js';
+import { lineDirection, stripBidiControls } from './bidi.js';
 
 const FAMILIES = {
   sans: 'system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
@@ -10,7 +11,7 @@ const FAMILIES = {
 
 /**
  * Draws subtitles into an element of the page (a receiver's overlay over its video). Text is only ever set as text nodes. Right-to-left text is handled by the browser's own
- * bidirectional algorithm, line by line (`dir="auto"` and `unicode-bidi: plaintext`), so Hebrew and Arabic lines read and punctuate correctly even inside a left-to-right page.
+ * bidirectional algorithm, line by line (each line gets its direction from its letters, see bidi.js), so Hebrew and Arabic lines read and punctuate correctly even inside a left-to-right page.
  *
  * @param {HTMLElement} root  an element laid over the picture (position absolute, filling it)
  * @returns {import('./receiver.js').Renderer}
@@ -44,12 +45,13 @@ export function createDomRenderer(root) {
       for (const text of texts) {
         for (const runs of parseMarkup(text)) {
           const line = doc.createElement('div');
-          line.dir = track.direction === 'auto' ? 'auto' : track.direction;
+          // (the direction of the line by its letters, see bidi.js: the browser's own "auto" takes the first letter, and a line that starts with a word in quotation marks went the wrong way)
+          line.dir = track.direction === 'auto' ? lineDirection(runs.map((r) => r.text).join('')) : track.direction;
           if (track.language) line.lang = track.language;
-          Object.assign(line.style, { unicodeBidi: 'plaintext', padding: '0.05em 0.35em', borderRadius: '0.2em', background: style.background === 'none' ? 'transparent' : style.background, maxWidth: '100%' });
+          Object.assign(line.style, { padding: '0.05em 0.35em', borderRadius: '0.2em', background: style.background === 'none' ? 'transparent' : style.background, maxWidth: '100%' });
           for (const r of runs) {
             const span = doc.createElement('span');
-            span.textContent = r.text;
+            span.textContent = stripBidiControls(r.text);
             if (r.i) span.style.fontStyle = 'italic';
             if (r.b) span.style.fontWeight = '700';
             if (r.u) span.style.textDecoration = 'underline';

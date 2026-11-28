@@ -8,3 +8,4 @@ export { parseSubtitles, parseTime } from './parse.js';
 export { IceCastSender, IceCastError } from './sender.js';
 export { IceCastReceiver } from './receiver.js';
 export { createDomRenderer } from './render-dom.js';
+export { lineDirection, stripBidiControls } from './bidi.js';
