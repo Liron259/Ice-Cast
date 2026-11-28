@@ -121,18 +121,27 @@
       console.warn('[ice-cast] could not watch the page', e);
     }
 
+    // Ending the cast: the media is stopped first (the phones on the network are told it has ended, so their cast cards go), then the receiver is closed a moment later and the Chromecast is free.
+    let closing = false;
+    const closeCast = () => {
+      if (closing) return;
+      closing = true;
+      try { player.stop(); } catch (e) { /* nothing playing */ }
+      setTimeout(() => { try { context.stop(); } catch (e) { console.warn('[ice-cast] could not stop', e); } }, 400);
+    };
+
     // Back on the remote stops the cast (the receiver closes and the TV returns to its home screen). The remotes send different keys for it.
     const BACK = new Set(['GoBack', 'BrowserBack', 'Escape', 'Backspace']);
     window.addEventListener('keydown', (e) => {
       if (BACK.has(e.key) || e.keyCode === 4 || e.keyCode === 27 || e.keyCode === 10009) {
         e.preventDefault();
-        context.stop();
+        closeCast();
       }
     });
     // When the last phone leaves (the viewer pressed Stop on the remote, or the phone is gone), the receiver closes too.
     try {
       context.addEventListener(cast.framework.system.EventType.SENDER_DISCONNECTED, () => {
-        if (context.getSenders().length === 0) context.stop();
+        if (context.getSenders().length === 0) closeCast();
       });
     } catch (e) {
       console.warn('[ice-cast] could not watch the senders', e);
@@ -246,7 +255,7 @@
       if (isBack(e)) { // (Back stops the cast: taken first, so nothing of the framework's can answer it before)
         e.preventDefault();
         e.stopImmediatePropagation();
-        context.stop();
+        closeCast();
         return;
       }
       const action = KEYS[e.key] || CODES[e.keyCode];
