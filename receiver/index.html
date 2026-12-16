@@ -103,10 +103,9 @@
     setInterval(() => { try { const t = player.getCurrentTimeSec(); if (isFinite(t) && t > 0) lastTime = t; } catch (e) { /* no media */ } }, 500);
     // The title also stops by itself every few minutes (the provider closes the connection, the stream cannot be read on): it ended or failed far from its end with no seek made here.
     // It is loaded again where it was (the last position this page read: nothing depends on the phone, which may be asleep and not know), up to three times in a row (the count starts
-    // again once a title has played for a minute).
+    // again when the last stop was more than a minute ago).
     let stalls = 0;
-    let playingSince = 0;
-    on(events.PLAYER_STATE_CHANGED, () => { try { const s = player.getPlayerState(); if (s === cast.framework.messages.PlayerState.PLAYING) { if (!playingSince) playingSince = Date.now(); if (Date.now() - playingSince > 60000) stalls = 0; } else if (s === cast.framework.messages.PlayerState.IDLE) playingSince = 0; } catch (e) { /* no media */ } });
+    let lastStallAt = 0;
     const reload = (media, at, why) => {
       console.warn('[ice-cast] ' + why + ': loading the title again at ' + Math.round(at) + ' s');
       const req = new cast.framework.messages.LoadRequestData();
@@ -129,6 +128,8 @@
         }
         const live = isFinite(d) ? d <= 0 : true;
         if (live || lastTime < 5 || lastTime >= d - 10 || stalls >= 3) { console.warn('[ice-cast] ' + info + ' at ' + Math.round(lastTime) + ' s of ' + Math.round(d) + ' s: not loaded again (' + (stalls >= 3 ? 'three tries made' : 'the end, or no place to go back to') + ')'); return false; }
+        if (Date.now() - lastStallAt > 60000) stalls = 0; // (the last one was more than a minute ago: it played in between)
+        lastStallAt = Date.now();
         stalls++;
         reload(media, lastTime, info + ' before the end (try ' + stalls + ')');
         return true;
