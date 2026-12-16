@@ -19,7 +19,9 @@
     touch-controls { display: none !important; }
 
     /* The subtitle layer, over the picture: the engine puts its text in here. */
-    #icecast { position: absolute; inset: 0; pointer-events: none; z-index: 10; }
+    #icecast { position: absolute; inset: 0; pointer-events: none; z-index: 10; transition: transform .25s; }
+    /* While the bar is up the subtitles are lifted above it (they were under it, with the progress line through the second line). */
+    #icecast.up { transform: translateY(-12vh); }
 
     /* The name (series, movie or channel) at the top, on a fade from the edge; the episode or the programme above the progress bar, which sits at the bottom on a fade. Both show for a few seconds. */
     #top, #hud { position: absolute; left: 0; right: 0; z-index: 15; color: #fff; font-family: 'Open Sans', sans-serif; opacity: 0; transition: opacity .25s; pointer-events: none; }
@@ -48,8 +50,8 @@
 <body>
   <video class="castMediaElement" id="video"></video>
   <div id="icecast"></div>
-  <div id="top"><div id="title"></div></div>
-  <div id="hud"><div id="sub"></div><div id="row"><span id="state"></span><span id="now"></span><div id="track"><div id="fill"></div></div><span id="total"></span></div></div>
+  <div id="top"><div id="title" dir="auto"></div></div>
+  <div id="hud"><div id="sub" dir="auto"></div><div id="row"><span id="state"></span><span id="now"></span><div id="track"><div id="fill"></div></div><span id="total"></span></div></div>
   <div id="splash"><div id="splashbg"></div><div id="melt"><img id="logoimg" src="first.png" alt="Ice Screen"></div></div>
 
   <!-- (Scripts come after the launch screen is in the page: in the head they held it back, and the TV showed a blank screen until they had loaded.) -->
@@ -159,8 +161,9 @@
       paint();
       hud.classList.add('on');
       top.classList.add('on');
+      $('icecast').classList.add('up');
       clearTimeout(hideTimer);
-      if (!stay) hideTimer = setTimeout(() => { hud.classList.remove('on'); top.classList.remove('on'); }, 4000);
+      if (!stay) hideTimer = setTimeout(() => { hud.classList.remove('on'); top.classList.remove('on'); $('icecast').classList.remove('up'); }, 4000);
     };
     setInterval(() => { if (hud.classList.contains('on')) paint(); }, 500);
     on(events.PAUSE, () => showHud(true));
