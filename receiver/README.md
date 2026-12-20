@@ -48,3 +48,7 @@ There is no Cast device in the loop for the library's own tests (`npm test` in t
 - `artwork.png` is the picture a sender can give the cast when it has no poster of its own (the logo on its gradient).
 
 Not covered by Google's documentation, found by trying it on a Chromecast with Google TV: the pause panel is an element of the page (so it can be hidden), and a receiver that sets `uiConfig.touchScreenOptimizedApp` stops getting the Back key.
+
+## Live channels
+
+A live channel that stops (a provider closes the connection every few minutes) is loaded again by the receiver at once, up to six stops in a minute, so the logo screen does not come back. The sender puts `customData: { live, catchup }` in the media: the receiver then lists only volume and mute as supported commands (plus pause when `catchup` is true), so the phone's notification and the TV's remote show no pause, rewind or skip for a channel with no archive.
