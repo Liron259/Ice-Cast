@@ -167,6 +167,28 @@
     };
     on(events.MEDIA_FINISHED, (e) => { if (recoverSeek('the media ended', e && e.endedReason)) return; splash.classList.remove('gone'); playMelt(); });
     on(events.ERROR, (e) => { if (recoverSeek('an error', e && (e.detailedErrorCode || e.reason) ? [e.detailedErrorCode, e.reason].filter(Boolean).join(' ') : '')) return; splash.classList.remove('gone'); playMelt(); });
+    // A live channel can also freeze with no event at all: the player sits in BUFFERING (or PLAYING with the clock stopped) for ever while the provider's playlist carries on (seen on a
+    // real provider after about 13 minutes: no error, no end, no segment asked for). A reload brings it back at once, so a live channel frozen for 20 s is loaded again. Five tries in a
+    // row (the count starts again after 30 s of playing), then it is left as it is.
+    let frozenFor = 0, frozenTries = 0, playingFor = 0, prevTime = -1;
+    setInterval(() => {
+      try {
+        const media = player.getMediaInformation() || lastMedia;
+        const live = !!media && (String(media.streamType || '').toUpperCase() === 'LIVE' || (media.customData && media.customData.live === true));
+        const S = cast.framework.messages.PlayerState;
+        const state = player.getPlayerState();
+        const now = player.getCurrentTimeSec();
+        const frozen = live && (state === S.BUFFERING || (state === S.PLAYING && isFinite(now) && now === prevTime));
+        prevTime = now;
+        if (live && state === S.PLAYING && !frozen) { playingFor += 2; if (playingFor >= 30) frozenTries = 0; } else playingFor = 0;
+        frozenFor = frozen ? frozenFor + 2 : 0;
+        if (frozenFor < 20) return;
+        frozenFor = 0;
+        if (frozenTries >= 5) { console.warn('[ice-cast] the live channel is frozen again: five tries made, left as it is'); return; }
+        frozenTries++;
+        reload(media, null, 'a live channel frozen for 20 s (try ' + frozenTries + ')');
+      } catch (e) { /* no media */ }
+    }, 2000);
 
     // ---- The framework's own elements (its pause panel is <touch-controls>) are hidden as soon as they appear: the page has its own bar.
     const hideFramework = (node) => {
